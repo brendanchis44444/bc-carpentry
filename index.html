@@ -515,7 +515,7 @@ function attachStore(col, media){
         Store.docs = clone(remote); changed = true; Store.mode = "cloud"; Store.cacheMode = "cloud";
       }
       if (!Store.docs.settings) { Store.docs.settings = defaultSettings(); queueWrite("settings"); }
-      cacheLocal(); setSync("saved"); render(); return;
+      cacheLocal(); setSync("saved"); render(); if (IS_PWA) startInbox(); return;
     }
     snap.docChanges().forEach(ch => {
       const id = ch.doc.id;
@@ -548,12 +548,90 @@ async function initFirebase(){
       FB.user = u;
       if (Store.unsub) { Store.unsub(); Store.unsub = null; }
       if (!u) { Store.col = null; Store.media = null; local(); return; }
+      FB.fs = fs; if (Inbox.unsub) { Inbox.unsub(); Inbox.unsub = null; }
       const base = fs.collection("users").doc(u.uid);
       attachStore(base.collection("docs"), base.collection("imgs"));
     });
   } catch(e){ console.error(e); toast("Couldn't start sync. Check the Firebase settings."); local(); }
 }
 window.addEventListener("online", () => setSync()); window.addEventListener("offline", () => setSync());
+/* ---- Claude inbox: jobs and invoices that Claude finishes land in the "inbox" collection
+   (only the account owner can read it) and are added here without a tap ---- */
+const INBOX_KINDS = new Set(["job", "client", "invoice", "expense", "income", "log", "event", "transfer"]);
+const Inbox = { unsub:null, busy:false, last:[], again:false };
+function startInbox(){
+  if (Inbox.unsub || !FB.fs) return;
+  Inbox.unsub = FB.fs.collection("inbox").onSnapshot(snap => { Inbox.last = snap.docs; processInbox(); }, () => { Inbox.unsub = null; }); // not the owner, or the inbox isn't switched on: stay quiet
+  setTimeout(inboxStatus, 5000);
+}
+window.addEventListener("online", () => { if (Inbox.last.length) processInbox(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && Inbox.unsub) inboxStatus(); });
+function inboxLabel(d){
+  if (d.kind === "job") return jobNo(d) + " - " + (d.title || "job");
+  if (d.kind === "invoice") return "invoice " + (d.number || "");
+  if (d.kind === "client") return "client " + (d.name || "");
+  return "";
+}
+async function processInbox(){
+  if (Inbox.busy) { Inbox.again = true; return; }
+  if (Store.mode !== "cloud" || !Inbox.last.length) return;
+  Inbox.busy = true;
+  const added = [], kept = [], moved = []; let extra = 0;
+  try {
+    const groups = {};
+    Inbox.last.forEach(d => { const x = d.data(); const b = String(x.batch || d.id); (groups[b] = groups[b] || []).push({ref:d.ref, x}); });
+    for (const parts of Object.values(groups)) {
+      if (parts.length < Math.max(1, num(parts[0].x.parts))) continue; // the rest is still on its way
+      if (!S().inboxKey && parts[0].x.k) { S().inboxKey = parts[0].x.k; put(S()); }
+      // claim the batch (and remove it from the inbox) so a second device can't add it again
+      try { await FB.fs.runTransaction(async t => { for (const p of parts) { const s = await t.get(p.ref); if (!s.exists) throw new Error("gone"); } parts.forEach(p => t.delete(p.ref)); }); } catch(e){ continue; }
+      const docsIn = {}, imgsIn = {};
+      parts.sort((a, b) => num(a.x.part) - num(b.x.part)).forEach(p => { try { const o = JSON.parse(p.x.p || "{}"); Object.assign(docsIn, o.docs || {}); Object.assign(imgsIn, o.imgs || {}); } catch(e){ console.warn("inbox part unreadable", e); } });
+      for (const [id, d] of Object.entries(imgsIn)) if (typeof d === "string" && d.startsWith("data:image/")) await imgPut(d, id);
+      const got = [];
+      for (const d of Object.values(docsIn)) {
+        if (!d || typeof d !== "object" || typeof d.id !== "string" || !d.id || d.id === "settings" || !INBOX_KINDS.has(d.kind)) continue; // never touches Settings
+        const cur = getDoc(d.id), nd = clone(d);
+        if (cur && JSON.stringify({...cur, updated:0}) === JSON.stringify({...nd, updated:0})) continue; // already here
+        if (cur && cur.updated && (!nd.updated || cur.updated > nd.updated)) { kept.push(inboxLabel(cur) || cur.kind); continue; } // you've changed it since: keep yours
+        if (cur) { // an update to something already here keeps its number if the sent one is taken
+          const taken = (k, f) => all(NOK[k][0]).some(o => o.id !== nd.id && noOf(o[f]) === noOf(nd[f]));
+          if (nd.kind === "job" && taken("q", "quoteNo")) nd.quoteNo = cur.quoteNo;
+          if (nd.kind === "invoice" && taken("i", "number")) nd.number = cur.number;
+        }
+        put(nd); got.push(nd);
+      }
+      moved.push(...fixNosAfterRestore(got));
+      // an invoice number already used by a different invoice gets the next free one
+      got.filter(d => d.kind === "invoice").forEach(d => { const inv = getDoc(d.id); if (!inv) return; const n = noOf(inv.number); if (n && all("invoice").some(o => o.id !== inv.id && noOf(o.number) === n)) { const old = inv.number; inv.number = "INV-" + String(Math.max(...usedNos("i")) + 1).padStart(4, "0"); put(touch(inv)); moved.push(old + " to " + inv.number); } });
+      const s = S(); const top = Math.max(0, ...usedNos("i")); if ((num(s.nextInv) || 1) <= top) { s.nextInv = top + 1; put(s); }
+      got.forEach(d => { const l = inboxLabel(getDoc(d.id) || d); if (l) added.push(l); else extra++; });
+    }
+  } finally { Inbox.busy = false; }
+  if (added.length || extra || kept.length) { render(); inboxNote(added, extra, kept, moved); inboxStatus(); }
+  if (Inbox.again) { Inbox.again = false; processInbox(); }
+}
+function inboxNote(added, extra, kept, moved){
+  let t = $("#inboxnote"); if (!t) { t = document.createElement("div"); t.id = "inboxnote"; t.className = "toast"; t.setAttribute("role", "status"); t.style.cssText = "font-weight:500;display:flex;gap:10px;align-items:flex-start;z-index:61"; document.body.appendChild(t); }
+  const lines = [];
+  if (added.length || extra) lines.push("<b>Added from Claude:</b> " + esc(added.join(", ")) + (extra ? (added.length ? " + " : "") + extra + " other record" + (extra === 1 ? "" : "s") : ""));
+  if (moved.length) lines.push("Numbers already used, so changed: " + esc(moved.join(", ")));
+  if (kept.length) lines.push("Kept your newer changes to: " + esc(kept.join(", ")));
+  t.innerHTML = `<div>${lines.join("<br>")}</div><button class="btn" style="padding:2px 9px;min-height:0" aria-label="Close" onclick="this.parentNode.hidden=true">✕</button>`;
+  t.hidden = false; clearTimeout(Inbox.noteT); Inbox.noteT = setTimeout(() => t.hidden = true, 20000);
+}
+/* tell Claude the next free numbers and which jobs exist, so new quotes get the right number.
+   Readable only by someone who knows the inbox key. */
+let inboxStatusT = null;
+function inboxStatus(){
+  clearTimeout(inboxStatusT);
+  inboxStatusT = setTimeout(() => {
+    const k = S().inboxKey; if (!FB.fs || !k || Store.mode !== "cloud") return;
+    const jobs = all("job").map(j => ({id:j.id, no:j.quoteNo || "", title:j.title || "", status:j.status || "", updated:j.updated || ""}));
+    const invoices = all("invoice").map(i => ({id:i.id, number:i.number || "", jobId:i.jobId || "", status:i.status || ""}));
+    FB.fs.collection("inbox_status").doc(k).set({updated:new Date().toISOString(), nextQuote:"Q-" + String(peekNo("q")).padStart(4, "0"), nextInv:"INV-" + String(peekNo("i")).padStart(4, "0"), jobs:JSON.stringify(jobs), invoices:JSON.stringify(invoices)}).catch(() => {});
+  }, 1500);
+}
 /* photos are kept in IndexedDB on the device (localStorage is too small) */
 let idbP = null;
 function idb(){ if (!idbP) idbP = new Promise((res, rej) => { try { const r = indexedDB.open("bcj_media", 1); r.onupgradeneeded = () => r.result.createObjectStore("imgs"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e){ rej(e); } }); return idbP; }
