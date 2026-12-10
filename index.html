@@ -267,17 +267,17 @@ body.cu-on main{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .tripkm{align-items:flex-end;gap:10px}.tripkm .field{width:130px}.tripkm .check{padding-bottom:9px}
 .jno{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 .logoprev{min-width:110px;min-height:44px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:10px;padding:6px}.logoprev img{max-width:140px;max-height:60px}
-.paper .ph img{width:92px;height:auto}.paper .ph .wordmark{font-size:22px;font-weight:700;color:var(--brand-ink,#33572C);max-width:300px;line-height:1.15}
-.paper .ttl{text-align:right}
-.paper .ttl h1{font-family:"Poppins",sans-serif;font-size:46px;font-weight:700;letter-spacing:.02em;color:#33572C;line-height:1;margin:0 0 10px}
-.paper .meta{font-size:12px;color:#4d5a49;display:grid;grid-template-columns:auto auto;gap:2px 14px;justify-content:end}
+.paper .ph img{width:86px;height:auto}.paper .me{text-align:right;font-size:11px;line-height:1.55;color:#5A6656}.paper .me b{display:block;font-size:16px;font-weight:700;color:#33572C;margin-bottom:1px}
+.paper .titlerow{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:18px}.paper .ph .wordmark{font-size:22px;font-weight:700;color:var(--brand-ink,#33572C);max-width:300px;line-height:1.15}
+.paper .ttl{text-align:right}.paper .ttl h1{font-family:"Poppins",sans-serif;font-size:34px;font-weight:700;color:#33572C;line-height:1;margin:0 0 10px}
+.paper .titlerow h1{font-family:"Poppins",sans-serif;font-size:34px;font-weight:700;color:#33572C;line-height:1;margin:0}
+.paper .meta{font-size:11.5px;color:#5A6656;display:grid;grid-template-columns:auto auto;gap:1px 14px;justify-content:end;text-align:right}
 .paper .meta b{color:#1d2a1b;font-weight:600;text-align:right}
-.paper .rule{height:3px;background:#33572C;margin:22px 0 18px;position:relative}
-.paper .rule::after{content:"";position:absolute;right:0;top:0;height:3px;width:120px;background:#BC6C25}
-.paper .parties{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px}
+.paper .rule{height:3px;background:linear-gradient(90deg,#BC6C25 0 120px,#33572C 120px);margin:16px 0 22px}
+.paper .parties{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px}.paper .parties>div{background:#EEF2EB;border-radius:6px;padding:11px 14px}
 .paper .lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#BC6C25;font-weight:600;margin-bottom:4px}
 .paper .who{font-weight:600;font-size:14px}
-.paper .scope{background:#F2F5EF;border-radius:6px;padding:12px 14px;margin-bottom:18px}
+.paper .scope{padding:0 0 4px;margin-bottom:14px}
 .paper .scope h2{font-family:"Poppins",sans-serif;font-size:16px;font-weight:600;margin:0;color:#1d2a1b}
 .paper table{width:100%;border-collapse:collapse}
 .paper th{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#4d5a49;text-align:left;padding:8px 6px;border-bottom:2px solid #33572C;font-weight:600}
@@ -300,13 +300,13 @@ body.cu-on main{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .paper .terms h3{font-family:"Poppins",sans-serif;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#1d2a1b;margin:0 0 4px}
 .paper .accept{display:grid;grid-template-columns:1.4fr 1fr;gap:24px;margin-top:22px}
 .paper .accept div{border-top:1px solid #9aa596;padding-top:4px;font-size:10.5px;color:#5b6857;margin-top:28px}
-.paper .foot{margin-top:28px;padding-top:14px;border-top:1px solid #e2e7de;display:flex;justify-content:space-between;gap:20px;font-size:11px;color:#4d5a49}
+.paper .foot{margin-top:28px;padding-top:8px;border-top:1px solid #D5DDD1;display:flex;justify-content:space-between;gap:20px;font-size:10px;color:#5A6656}
 .paper .foot b{color:#1d2a1b;font-size:12.5px}
 .paper .pics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
 .paper .pics figure{margin:0}
 .paper .pics img{width:100%;border-radius:4px;border:1px solid #e2e7de}
 .paper .pics figcaption{font-size:11px;color:#4d5a49;margin-top:4px}
-.paper .pay{background:#F2F5EF;border-radius:6px;padding:12px 14px;margin-top:20px;display:grid;grid-template-columns:auto 1fr;gap:2px 16px;font-size:12px}
+.paper .pay{background:#EEF2EB;border-radius:6px;padding:12px 14px;margin-top:20px;display:grid;grid-template-columns:auto 1fr;gap:2px 16px;font-size:12px}
 .paper .pay .lbl{grid-column:1/-1}
 #paperhost{position:fixed;left:-10000px;top:0;pointer-events:none}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap}
@@ -449,7 +449,7 @@ const statusName = s => (STATUSES.find(x => x[0] === s) || ["", s])[1];
 const EV_TYPES = [["work","Work"],["quote","Quote visit"],["delivery","Delivery"],["admin","Admin"],["personal","Personal"]];
 const defaultSettings = () => ({
   id:"settings", kind:"settings",
-  name:"", trading:"", abn:"", phone:"", email:"", area:"", home:"", logoImg:"",
+  name:"", trading:"", abn:"", licence:"", phone:"", email:"", area:"", home:"", logoImg:"",
   bankName:"", bsb:"", acct:"",
   rate:70, markup:10, contingency:0, validDays:30, payDays:7, deposit:0, breakMin:45, showMat:"items", showHours:true, pricelist:[],
   superPct:12, otherIncome:0, withheld:0, sbOffset:true, kmRate:0.88,
@@ -1253,7 +1253,13 @@ function jobDetails(j){
 }
 
 /* quote / invoice paper */
-function bizFoot(){ const s = S(); return `<div class="foot"><div><b>${esc(s.name)}</b><br>${esc(s.trading)}<br>ABN ${esc(s.abn)}</div><div style="text-align:right">${esc(s.phone)}<br>${esc(s.email)}<br>${esc(s.area)}</div></div>`; }
+const licTxt = s => s.licence ? `NSW Contractor Licence ${esc(s.licence)}` : "";
+function bizFoot(){ const s = S(); return `<div class="foot"><span>${[esc(s.trading || s.name), s.abn ? "ABN " + esc(s.abn) : "", licTxt(s)].filter(Boolean).join(" · ")}</span><span>${[esc(s.phone), esc(s.email)].filter(Boolean).join(" · ")}</span></div>`; }
+// Standard look (Look A "Letterhead", chosen Dec 2026): logo left, business details right, rule, then title and numbers
+function paperHead(title, meta){ const s = S();
+  const me = [s.trading ? `<b>${esc(s.trading)}</b>${esc(s.name)}` : `<b>${esc(s.name)}</b>`, s.abn ? "ABN " + esc(s.abn) : "", licTxt(s), [esc(s.phone), esc(s.email)].filter(Boolean).join(" · ")].filter(Boolean).join("<br>");
+  return `<div class="ph">${logoHtml()}<div class="me">${me}</div></div><div class="rule"></div><div class="titlerow"><h1>${title}</h1><div class="meta">${meta}</div></div>`; }
+const payTo = (s, ref) => s.bsb || s.acct ? `<div class="pay brk"><div class="lbl">Pay to</div><span>Account name</span><b>${esc(s.bankName || s.name)}</b><span>BSB</span><b>${esc(s.bsb || "—")}</b><span>Account no.</span><b>${esc(s.acct || "—")}</b>${ref ? `<span>Reference</span><b>${esc(ref)}</b>` : ""}</div>` : "";
 function quotePaper(j){
   const s = S(), q = quoteCalc(j), c = clientOf(j); const mk = 1 + num(j.markup ?? s.markup) / 100, rate = isRate(j);
   const showMat = rate ? "names" : j.showMat || s.showMat, hideH = j.hideHours || rate;
@@ -1267,10 +1273,9 @@ function quotePaper(j){
   }).join("");
   const imgs = (j.imgs || []).filter(im => im.onQuote !== false);
   return `<div class="paper">
-    <div class="ph">${logoHtml()}<div class="ttl"><h1>QUOTE</h1><div class="meta"><span>Quote no.</span><b>${esc(j.quoteNo || "")}</b><span>Date</span><b>${dAU(qd)}</b><span>Valid until</span><b>${dAU(valid)}</b></div></div></div>
-    <div class="rule"></div>
-    <div class="parties"><div><div class="lbl">Prepared for</div><div class="who">${esc(c.name)}</div>${c.phone ? esc(c.phone) + "<br>" : ""}${c.email ? esc(c.email) + "<br>" : ""}${esc(j.site || c.address || "")}</div>
-      <div><div class="lbl">From</div><div class="who">${esc(s.name)}</div>${esc(s.trading)}<br>${esc(s.phone)}<br>${esc(s.email)}</div></div>
+    ${paperHead("Quote", `<span>Quote no.</span><b>${esc(j.quoteNo || "")}</b><span>Date</span><b>${dAU(qd)}</b><span>Valid until</span><b>${dAU(valid)}</b>`)}
+    <div class="parties"><div><div class="lbl">Prepared for</div><div class="who">${esc(c.name)}</div>${c.phone ? esc(c.phone) + "<br>" : ""}${c.email ? esc(c.email) + "<br>" : ""}${!j.site || j.site === c.address ? esc(c.address || "") : ""}</div>
+      <div><div class="lbl">Job site</div>${esc(j.site || c.address || "")}</div></div>
     <div class="scope brk"><div class="lbl">Details</div><h2>${esc(j.title || "")}</h2>${j.scope ? `<div style="margin-top:4px;white-space:pre-wrap">${esc(j.scope)}</div>` : ""}</div>
     ${rows ? `<table><thead><tr><th>${rate ? "The work" : "Description"}</th><th class="n" style="width:130px">${showMat !== "hide" && !rate ? "Materials" : ""}</th><th class="n" style="width:80px">${hideH ? "" : "Time"}</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
     ${rate ? (() => { const est = rateEstimate(j), m = markupOf(j); return `<div class="totals brk">
@@ -1287,7 +1292,8 @@ function quotePaper(j){
       <div class="grand"><span>Total</span><span>${money2(q.total)}${q.tbc ? " + TBC" : ""}</span></div>
       <div class="gst">Not registered for GST. No GST has been charged.</div>
     </div>`}
-    <div class="terms brk"><h3>Terms</h3>${esc(j.terms || s.quoteTerms)}</div>
+    ${payTo(s)}
+    <div class="terms brk"><h3>Notes</h3>${esc(j.terms || s.quoteTerms)}</div>
     <div class="accept brk"><div>Accepted by (name and signature)</div><div>Date</div></div>
     <div class="brk">${bizFoot()}</div>
     ${imgs.length ? `<div class="pagebreak brk" style="padding-top:20px"><div class="lbl">Plans &amp; photos</div><div class="pics">${imgs.map(im => `<figure class="brk"><img data-img="${im.id}" alt=""><figcaption>${esc(im.cap || "")}</figcaption></figure>`).join("")}</div></div>` : ""}
@@ -1353,10 +1359,9 @@ function invPaper(i){
     return `${head}<tr class="brk">${hasDate ? `<td style="white-space:nowrap">${dateTxt(v)}</td>` : ""}${hasSite ? `<td>${esc(v.sites.join("\n")).replace(/\n/g, "<br>")}</td>` : ""}<td style="white-space:pre-wrap">${esc(v.label)}</td>${hasQty ? `<td class="n">${qtyCell(v)}</td>` : ""}<td class="n">${money2(v.amt)}</td></tr>`;
   }).join("");
   return `<div class="paper">
-    <div class="ph">${logoHtml()}<div class="ttl"><h1>INVOICE</h1><div class="meta"><span>Invoice no.</span><b>${esc(i.number)}</b><span>Date</span><b>${dAU(i.date)}</b>${i.due ? `<span>Due</span><b>${dAU(i.due)}</b>` : ""}${sh.jobNo && jobNo(j) ? `<span>Job no.</span><b>${esc(jobNo(j))}</b>` : ""}</div></div></div>
-    <div class="rule"></div>
+    ${paperHead("Invoice", `<span>Invoice no.</span><b>${esc(i.number)}</b><span>Date</span><b>${dAU(i.date)}</b>${i.due ? `<span>Due</span><b>${dAU(i.due)}</b>` : ""}${sh.jobNo && jobNo(j) ? `<span>Job no.</span><b>${esc(jobNo(j))}</b>` : ""}`)}
     <div class="parties"><div><div class="lbl">Bill to</div><div class="who">${esc(c.name)}</div>${sh.contact ? `${c.phone ? esc(c.phone) + "<br>" : ""}${c.email ? esc(c.email) + "<br>" : ""}` : ""}${sh.addr ? esc((j && j.site) || c.address || "") : ""}</div>
-      <div><div class="lbl">From</div><div class="who">${esc(s.name)}</div>${esc(s.trading)}<br>ABN ${esc(s.abn)}</div></div>
+      ${j && j.site && sh.addr ? `<div><div class="lbl">Job site</div>${esc(j.site)}</div>` : ""}</div>
     ${sh.ref && i.ref ? `<div class="scope brk"><div class="lbl">Details</div><h2>${esc(sh.addr && j && j.site && i.ref === j.title + ", " + j.site ? j.title : i.ref)}</h2></div>` : ""}
     <table><thead><tr>${hasDate ? `<th style="width:96px">Date</th>` : ""}${hasSite ? `<th style="width:150px">Site</th>` : ""}<th>Description</th>${hasQty ? `<th class="n" style="width:120px">${sh.time && rows.some(v => v.time) ? "Time" : ""}</th>` : ""}<th class="n" style="width:96px">Amount</th></tr></thead><tbody>${body}</tbody></table>
     <div class="totals brk">
@@ -1365,7 +1370,7 @@ function invPaper(i){
       <div class="grand"><span>Total due</span><span>${money2(tot)}</span></div>
       ${(sh.gst || (sh.rcpt && matT)) ? `<div class="gst">${sh.gst ? "Not registered for GST. No GST has been charged." : ""}${sh.rcpt && matT ? " Receipts for materials available on request." : ""}</div>` : ""}
     </div>
-    ${sh.bank ? `<div class="pay brk"><div class="lbl">Payment information</div><span>Account name</span><b>${esc(s.bankName || s.name)}</b><span>BSB</span><b>${esc(s.bsb || "—")}</b><span>Account no.</span><b>${esc(s.acct || "—")}</b><span>Reference</span><b>${esc(i.number)}</b></div>` : ""}
+    ${sh.bank ? `${payTo(s, i.number) || `<div class="pay brk"><div class="lbl">Pay to</div><span>Account name</span><b>${esc(s.bankName || s.name)}</b><span>BSB</span><b>—</b><span>Account no.</span><b>—</b><span>Reference</span><b>${esc(i.number)}</b></div>`}` : ""}
     ${sh.terms && (i.note || s.invTerms) ? `<div class="terms brk">${esc(i.note || s.invTerms)}</div>` : ""}
     ${sh.footer ? `<div class="brk">${bizFoot()}</div>` : ""}
   </div>`;
@@ -2137,6 +2142,7 @@ function cuControls(x){
   const s = S(), j = x.job, SK = p => `data-k="settings|${p}"`, JK = p => `data-k="${j && j.id}|${p}"`;
   switch (x.k) {
     case "biz": return `<div class="fields"><label class="field"><span>Your name</span><input type="text" ${SK("name")} value="${esc(s.name)}"></label><label class="field"><span>ABN</span><input type="text" inputmode="numeric" ${SK("abn")} value="${esc(s.abn)}"></label></div>
+      <label class="field"><span>Contractor licence no. (shown on quotes and invoices)</span><input type="text" ${SK("licence")} value="${esc(s.licence || "")}"></label>
       <div class="fields"><label class="field"><span>Phone</span><input type="tel" ${SK("phone")} value="${esc(s.phone)}"></label><label class="field"><span>Email</span><input type="email" ${SK("email")} value="${esc(s.email)}"></label></div>
       <div class="fields"><label class="field"><span>BSB</span><input type="text" inputmode="numeric" ${SK("bsb")} value="${esc(s.bsb)}"></label><label class="field"><span>Account number</span><input type="text" inputmode="numeric" ${SK("acct")} value="${esc(s.acct)}"></label></div>
       <p class="tiny muted" style="margin:6px 0 0">Your logo and the rest are in <a href="#" data-act="nav" data-v="settings">Settings</a>.</p>`;
