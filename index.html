@@ -196,10 +196,18 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:4px 0}
 .line.isdone .bare{text-decoration:line-through;color:var(--muted)}
 .sectotal{display:flex;justify-content:flex-end;gap:16px;font-size:.88rem;color:var(--muted);padding-top:4px;flex-wrap:wrap}
 .sectotal b{color:var(--ink)}
+.tabs .ts{display:none}
 @media (max-width:520px){
   .line.mat{grid-template-columns:62px 92px 1fr 32px;row-gap:4px}
   .line.mat > :first-child{grid-column:1/-1}
   .line.mat .tbc{justify-content:flex-start}
+  .line.mat.head > span{text-align:left!important;justify-content:flex-start}
+  .line.mat.head .tbc{visibility:hidden}
+  /* section name on its own row, then the done count and the move and delete buttons together underneath */
+  .section>.sh input.title{flex-basis:100%;min-width:0}
+  .section>.sh > .small{margin-right:auto}
+  .tabs .tl{display:none}.tabs .ts{display:inline}
+  .tabs{margin:0}.tabs button{padding:10px 8px;flex:1}
 }
 .subhead{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-top:6px}
 
@@ -452,7 +460,7 @@ const defaultSettings = () => ({
   name:"", trading:"", abn:"", licence:"", phone:"", email:"", area:"", home:"", logoImg:"",
   bankName:"", bsb:"", acct:"",
   rate:70, markup:10, contingency:0, validDays:30, payDays:7, deposit:0, breakMin:45, showMat:"items", showHours:true, pricelist:[],
-  superPct:12, otherIncome:0, withheld:0, sbOffset:true, kmRate:0.88,
+  superPct:12, otherIncome:0, withheld:0, sbOffset:true,
   renewals:[{id:"rn1", name:"NSW contractor licence", date:""},{id:"rn2", name:"Public liability insurance", date:""},{id:"rn3", name:"Vehicle rego", date:""},{id:"rn4", name:"Tool insurance", date:""}],
   nextQuote:1, nextInv:1,
   quoteTerms:"Prices are an estimate based on the scope above. Items marked TBC will be priced at cost once confirmed.\nAny changes to the scope or hidden issues found once work starts will be discussed and quoted before going ahead.\nMaterials include a 10% handling charge unless noted. Payment due within 7 days of invoice.",
@@ -780,31 +788,39 @@ function estimateFactor(){
 function bracketsFor(fy){ const low = fy >= 2027 ? .14 : fy >= 2026 ? .15 : .16; return [[18200,0],[45000,low],[135000,.30],[190000,.37],[Infinity,.45]]; }
 function incomeTax(t, fy){ let tax = 0, prev = 0; for (const [cap, r] of bracketsFor(fy)) { if (t > prev) tax += (Math.min(t, cap) - prev) * r; prev = cap; } return tax; }
 function lito(t){ if (t <= 37500) return 700; if (t <= 45000) return 700 - (t - 37500) * .05; if (t <= 66667) return Math.max(0, 325 - (t - 45000) * .015); return 0; }
-function medicare(t){ const lo = 27222, hi = 34027; if (t <= lo) return 0; if (t <= hi) return (t - lo) * .1; return t * .02; }
+/* Medicare levy: none under the low income threshold, then 10c in each dollar over it until it reaches the full 2%.
+   The threshold goes up most years; a year not listed yet uses the latest one. */
+const MEDICARE_LOW = {2023:26000, 2024:27222, 2025:28011};
+const fyTable = (tbl, fy) => { const ys = Object.keys(tbl).map(Number).sort((a, b) => a - b); return tbl[fy] ?? tbl[fy < ys[0] ? ys[0] : ys[ys.length - 1]]; };
+function medicare(t, fy){ const lo = fyTable(MEDICARE_LOW, fy); return t <= lo ? 0 : Math.min(t * .02, (t - lo) * .1); }
 function taxCalc(profit, other, fy, sbo){
   const taxable = Math.max(0, profit + other);
   const base = Math.max(0, incomeTax(taxable, fy) - lito(taxable));
   const sb = sbo && taxable > 0 && profit > 0 ? Math.min(1000, base * .16 * Math.min(1, profit / taxable)) : 0;
-  const med = medicare(taxable);
+  const med = medicare(taxable, fy);
   return { taxable, base, sb, med, total: Math.max(0, base - sb) + med };
 }
 /* work vehicle. A car (or a van or ute carrying under 1 tonne) uses cents per km, which already covers fuel,
    rego, servicing and insurance, so those receipts aren't added on top. A van or ute carrying 1 tonne or more
    claims its actual fuel and vehicle costs times the business share of the km it did that year. */
 const VEH_CATS = ["Fuel","Vehicle costs"];
+/* the ATO's cents per km rate for each financial year (by the year it starts). A year not listed yet uses the latest. */
+const ATO_KM = {2023:0.85, 2024:0.88, 2025:0.88, 2026:0.91};
+/* your own rate for a year if you typed one, otherwise the ATO's (an old single rate you changed yourself still counts) */
+const kmRateFor = fy => { const s = S(), own = (s.kmRates || {})["fy" + fy]; if (own !== undefined && own !== "") return num(own); if (s.kmRate !== undefined && s.kmRate !== "" && num(s.kmRate) !== 0.88) return num(s.kmRate); return fyTable(ATO_KM, fy); };
 const dayKm = l => round2((l.trips || []).length ? sum(l.trips, t => num(t.km) * (t.back ? 2 : 1)) : num(l.km));
 const odoOf = fy => ((S().odo || {})["fy" + fy]) || {};
 function vehicleFor(fy, exps){
   const s = S(), heavy = s.vehicle === "heavy";
   const bizKm = round2(sum(all("log").filter(l => inFY(l.date, fy)), dayKm));
   const vehExp = round2(sum((exps || all("expense").filter(e => inFY(e.date, fy))).filter(e => VEH_CATS.includes(e.category)), e => e.amount));
-  if (!heavy) { const km = Math.min(5000, bizKm); return {heavy, bizKm, vehExp, km, ded:round2(km * num(s.kmRate)), pct:null}; }
+  if (!heavy) { const km = Math.min(5000, bizKm); return {heavy, bizKm, vehExp, km, rate:kmRateFor(fy), ded:round2(km * kmRateFor(fy)), pct:null}; }
   const o = odoOf(fy), total = num(o.end) - num(o.start);
   const pct = total > 0 ? Math.min(1, bizKm / total) : (o.pct !== "" && o.pct != null ? Math.min(100, num(o.pct)) / 100 : null);
   return {heavy, bizKm, vehExp, km:bizKm, total:total > 0 ? total : 0, pct, ded:round2(vehExp * (pct == null ? 1 : pct))};
 }
 const pctTxt = p => p == null ? "100% (no odometer readings yet)" : Math.round(p * 100) + "%";
-function vehLine(F){ const V = F.V; return V.heavy ? `Vehicle running costs (${money2(V.vehExp)} × ${pctTxt(V.pct)} business use)` : `Car, cents per km (${Math.round(V.km)} km × ${money2(S().kmRate)})`; }
+function vehLine(F){ const V = F.V; return V.heavy ? `Vehicle running costs (${money2(V.vehExp)} × ${pctTxt(V.pct)} business use)` : `Car, cents per km (${Math.round(V.km)} km × ${money2(V.rate)})`; }
 function fySummary(fy){
   const s = S();
   const paidInv = all("invoice").filter(i => i.status === "paid" && inFY(i.paidDate, fy));
@@ -979,6 +995,8 @@ window.addEventListener("resize", () => fitPaper());
 
 /* ---------- views ---------- */
 const VIEWS = {};
+/* a tab's name, with a shorter one that phones show so all the tabs fit across the screen */
+const tabName = (long, short) => short ? `<span class="tl">${long}</span><span class="ts">${short}</span>` : long;
 const pill = (cls, txt) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 const jobPill = j => pill(j.status || "lead", statusName(j.status || "lead"));
 const invPill = i => { const s = invStatus(i); return pill(s === "paid" ? "paidinv" : s, {draft:"Draft", sent:"Sent", overdue:"Overdue", paid:"Paid"}[s]); };
@@ -1111,7 +1129,7 @@ VIEWS.job = () => {
   const tb = (k, l) => `<button class="${tab === k ? "on" : ""}" data-act="jobtab" data-tab="${k}">${l}</button>`;
   return `<div class="stack">
     <div class="row between"><div class="row">${jobPill(j)}<span class="muted small">${esc(clientOf(j).name)}${j.site ? " · " + esc(j.site) : ""}</span></div></div>
-    <div class="tabs" role="tablist">${tb("visit","Site visit")}${tb("plan","Plan & price")}${tb("quote","Quote")}${tb("costs","Time & costs")}${tb("details","Details")}</div>
+    <div class="tabs" role="tablist">${tb("visit",tabName("Site visit","Visit"))}${tb("plan",tabName("Plan &amp; price","Price"))}${tb("quote","Quote")}${tb("costs",tabName("Time &amp; costs","Costs"))}${tb("details","Details")}</div>
     ${({visit:jobVisit, plan:jobPlan, quote:jobQuote, costs:jobCosts, details:jobDetails}[tab])(j)}
   </div>`;
 };
@@ -1361,7 +1379,7 @@ function invPaper(i){
   return `<div class="paper">
     ${paperHead("Invoice", `<span>Invoice no.</span><b>${esc(i.number)}</b><span>Date</span><b>${dAU(i.date)}</b>${i.due ? `<span>Due</span><b>${dAU(i.due)}</b>` : ""}${sh.jobNo && jobNo(j) ? `<span>Job no.</span><b>${esc(jobNo(j))}</b>` : ""}`)}
     <div class="parties"><div><div class="lbl">Bill to</div><div class="who">${esc(c.name)}</div>${sh.contact ? `${c.phone ? esc(c.phone) + "<br>" : ""}${c.email ? esc(c.email) + "<br>" : ""}` : ""}${sh.addr ? esc((j && j.site) || c.address || "") : ""}</div>
-      ${j && j.site && sh.addr ? `<div><div class="lbl">Job site</div>${esc(j.site)}</div>` : ""}</div>
+</div>
     ${sh.ref && i.ref ? `<div class="scope brk"><div class="lbl">Details</div><h2>${esc(sh.addr && j && j.site && i.ref === j.title + ", " + j.site ? j.title : i.ref)}</h2></div>` : ""}
     <table><thead><tr>${hasDate ? `<th style="width:96px">Date</th>` : ""}${hasSite ? `<th style="width:150px">Site</th>` : ""}<th>Description</th>${hasQty ? `<th class="n" style="width:120px">${sh.time && rows.some(v => v.time) ? "Time" : ""}</th>` : ""}<th class="n" style="width:96px">Amount</th></tr></thead><tbody>${body}</tbody></table>
     <div class="totals brk">
@@ -2252,7 +2270,7 @@ async function cuDaysModal(j){
 VIEWS.money = () => {
   const tab = UI.moneyTab;
   const tb = (k, l) => `<button class="${tab === k ? "on" : ""}" data-act="moneytab" data-tab="${k}">${l}</button>`;
-  return `<div class="stack"><div class="tabs">${tb("invoices","Invoices")}${tb("expenses","Expenses")}${tb("tax","Tax & super")}${tb("report","Tax time report")}</div>${({invoices:moneyInv, expenses:moneyExp, tax:moneyTax, report:moneyReport}[tab])()}</div>`;
+  return `<div class="stack"><div class="tabs">${tb("invoices","Invoices")}${tb("expenses","Expenses")}${tb("tax",tabName("Tax &amp; super","Tax"))}${tb("report",tabName("Tax time report","Report"))}</div>${({invoices:moneyInv, expenses:moneyExp, tax:moneyTax, report:moneyReport}[tab])()}</div>`;
 };
 function moneyInv(){
   const f = UI.invFilter; let invs = all("invoice").sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.number || "").localeCompare(a.number || ""));
@@ -2326,8 +2344,8 @@ function vehicleCard(){
     <label class="field"><span>What you drive for work</span><select ${K("vehicle")}><option value="car" ${s.vehicle !== "heavy" ? "selected" : ""}>Car, or a van or ute that carries under 1 tonne</option><option value="heavy" ${s.vehicle === "heavy" ? "selected" : ""}>Van or ute that carries 1 tonne or more</option></select></label>
     ${V.heavy ? `<div class="fields" style="margin-top:10px"><label class="field"><span>Odometer on 1 July ${UI.fy}</span><input type="number" inputmode="numeric" ${K(`odo.${k}.start`)} value="${esc(o.start ?? "")}"></label><label class="field"><span>Odometer on 30 June ${UI.fy + 1} (or today)</span><input type="number" inputmode="numeric" ${K(`odo.${k}.end`)} value="${esc(o.end ?? "")}"></label>${V.total ? "" : `<label class="field"><span>Or your business use (%)</span><input type="number" inputmode="decimal" ${K(`odo.${k}.pct`)} value="${esc(o.pct ?? "")}"></label>`}</div>
       <p class="small" style="margin-bottom:0">Business use: <b>${pctTxt(V.pct)}</b>${V.total ? ` (${Math.round(V.bizKm)} business km logged ÷ ${Math.round(V.total)} km driven)` : ""}. The estimate claims that share of your <b>Fuel</b> and <b>Vehicle costs</b> expenses (${money2(V.vehExp)} so far), so log every work trip in the day log. Ask your accountant about claiming the van itself (depreciation).</p>`
-    : `<div class="fields" style="margin-top:10px"><label class="field"><span>Rate ($ per km, up to 5,000 km a year)</span><input type="number" step="0.01" ${K("kmRate")} value="${s.kmRate}"></label><div class="field"><span>Business km logged ${fyLabel(UI.fy)}</span><div class="hoursbadge" style="padding-top:6px">${Math.round(V.bizKm)} km${V.bizKm > 5000 ? " (5,000 claimable)" : ""}</div></div></div>
-      <p class="small muted" style="margin-bottom:0">Cents per km covers all your running costs (fuel, rego, servicing, insurance), so ${V.vehExp ? `the ${money2(V.vehExp)} of fuel and vehicle receipts you've recorded aren't added on top` : "fuel and vehicle receipts aren't added on top"}. You don't need a formal logbook, but you do need to show how you worked out your km, which is what the trips in your day log do. The ATO sets the rate each year, so check it's current.</p>`}
+    : `<div class="fields" style="margin-top:10px"><label class="field"><span>Rate ($ per km, up to 5,000 km a year)</span><input type="number" step="0.01" ${K(`kmRates.fy${UI.fy}`)} value="${V.rate}"></label><div class="field"><span>Business km logged ${fyLabel(UI.fy)}</span><div class="hoursbadge" style="padding-top:6px">${Math.round(V.bizKm)} km${V.bizKm > 5000 ? " (5,000 claimable)" : ""}</div></div></div>
+      <p class="small muted" style="margin-bottom:0">Cents per km covers all your running costs (fuel, rego, servicing, insurance), so ${V.vehExp ? `the ${money2(V.vehExp)} of fuel and vehicle receipts you've recorded aren't added on top` : "fuel and vehicle receipts aren't added on top"}. You don't need a formal logbook, but you do need to show how you worked out your km, which is what the trips in your day log do. The rate fills in with the ATO's rate for the year you pick above; type over it only if your accountant says otherwise.</p>`}
     <div class="row" style="margin-top:10px"><button class="btn sm" data-act="tlopen">Fill trips from Google Timeline</button></div>`;
 }
 function moneyReport(){
@@ -2596,7 +2614,7 @@ const ACT = {
   pricing: d => { const j = getDoc(d.id); j.pricing = d.v; if (d.v === "rate") { if (j.dayRate == null) j.dayRate = dayRateOf(j); if (j.markup == null) j.markup = num(S().markup); } put(touch(j)); render(); },
   addsec: d => { const j = getDoc(d.id); (j.sections = j.sections || []).push({id:uid("s"), name:"", tasks:[{id:uid("t"), text:"", hours:""}], mats:[]}); put(touch(j)); render(); const ins = document.querySelectorAll(".section input.title"); ins[ins.length - 1]?.focus(); },
   async rmsec(d){ const j = getDoc(d.id); const sec = j.sections[+d.i]; if ((sec.tasks || []).some(t => t.text) || (sec.mats || []).length) { if (!await confirmBox("Delete section?", `"${sec.name || "This section"}" and its tasks and materials will be removed.`, "Delete", true)) return; } j.sections.splice(+d.i, 1); put(touch(j)); render(); },
-  mvsec: d => { const j = getDoc(d.id); const i = +d.i, k = i + (+d.d); if (k < 0 || k >= j.sections.length) return; [j.sections[i], j.sections[k]] = [j.sections[k], j.sections[i]]; put(j); render(); },
+  mvsec: d => { const j = getDoc(d.id); const i = +d.i, k = i + (+d.d); if (k < 0 || k >= j.sections.length) return; [j.sections[i], j.sections[k]] = [j.sections[k], j.sections[i]]; put(touch(j)); render(); },
   addtask: d => { const j = getDoc(d.id); j.sections[+d.i].tasks.push({id:uid("t"), text:"", hours:""}); put(touch(j)); render(); const sec = document.querySelectorAll(".section")[+d.i]; const ins = sec?.querySelectorAll(".line:not(.mat):not(.head) .bare"); ins?.[ins.length - 1]?.focus(); },
   addmat: d => { const j = getDoc(d.id); (j.sections[+d.i].mats = j.sections[+d.i].mats || []).push({id:uid("m"), text:"", qty:1, cost:"", tbc:false}); put(touch(j)); render(); const sec = document.querySelectorAll(".section")[+d.i]; const ins = sec?.querySelectorAll(".line.mat:not(.head) .bare"); ins?.[ins.length - 1]?.focus(); },
   applyfactor: (d, el) => { const j = getDoc(d.id); j.hoursFactor = el.checked ? num(d.r) : 1; put(j); render(); },
@@ -2626,7 +2644,7 @@ const ACT = {
   },
   async delclient(d){ if (await confirmBox("Delete client?", "Their jobs and invoices stay, but won't show a client name.", "Delete", true)) { del(d.id); back(); } },
   async deljob(d){ if (await confirmBox("Delete this job?", "The job, its sections and quote are removed. Day logs, expenses and invoices stay.", "Delete job", true)) { const j = getDoc(d.id); (j.imgs || []).forEach(im => imgDel(im.id)); del(d.id); nav("jobs"); } },
-  dupjob: d => { const j = clone(getDoc(d.id)); const n = newJob({...j, id:uid("job"), title:j.title + " (copy)", status:"lead", quoteNo:nextNo("q"), quoteDate:"", imgs:[], created:new Date().toISOString(), hoursFactor:1}); n.sections.forEach(s => s.tasks.forEach(t => t.done = false)); put(n); go("job", n.id, "plan"); toast("Copied. Change the client and details."); },
+  dupjob: d => { const j = clone(getDoc(d.id)); ["visit", "notes", "cuOk", "cuSkip", "invLay", "start"].forEach(k => delete j[k]); const n = newJob({...j, id:uid("job"), title:j.title + " (copy)", status:"lead", quoteNo:nextNo("q"), quoteDate:"", imgs:[], created:new Date().toISOString(), hoursFactor:1}); n.sections.forEach(s => s.tasks.forEach(t => t.done = false)); put(n); go("job", n.id, "plan"); toast("Copied the plan and pricing. Change the client and details."); },
   async pricebook(d){
     const pb = S().pricebook || [];
     const ok = await openModal(`<h2>Add from price book</h2>
@@ -2652,11 +2670,11 @@ const ACT = {
   async addimg(d){ const list = await pickImages(); if (!list.length) return; toast(`Saving ${list.length} photo${list.length === 1 ? "" : "s"}…`); const j = getDoc(d.id); j.imgs = j.imgs || []; let dated = 0, placed = 0;
     for (const x of list) { const id = await imgPut(x.data), im = {id, cap:"", date:x.date || today(), onQuote:!!d.q}; if (x.date) { im.time = x.time; im.taken = true; dated++; } if (x.ll) { im.ll = x.ll; placed++; } j.imgs.push(im); }
     put(touch(j)); render(); toast(dated ? `Photos saved. ${dated === list.length ? "All" : dated} had the date taken${placed ? `, ${placed === list.length ? "all" : placed} with where` : ""}.` : "Photos saved"); },
-  async rmimg(d){ const j = getDoc(d.id); const [im] = j.imgs.splice(+d.i, 1); put(j); imgDel(im.id); render(); },
+  async rmimg(d){ if (!await confirmBox("Remove this photo?", "It comes off this job and the quote, and can't be brought back.", "Remove", true)) return; const j = getDoc(d.id); const [im] = j.imgs.splice(+d.i, 1); put(touch(j)); imgDel(im.id); render(); },
   quotepdf: async d => { const j = getDoc(d.id); if (!j.quoteNo) { j.quoteNo = nextNo("q"); put(j); } if (!j.quoteDate) { j.quoteDate = today(); put(j); } await savePdf(quotePaper(j), `Quote ${j.quoteNo} ${clientOf(j).name || j.title}.pdf`); },
-  quotemsg: d => { const j = getDoc(d.id), c = clientOf(j), q = quoteCalc(j), s = S(); copyText(`Hi ${(c.name || "there").split(" ")[0]},\n\nThanks for having me out to look at the job. Please find attached my quote ${j.quoteNo || ""} for ${j.title || "the work"}${j.site ? " at " + j.site : ""}.\n\n${isRate(j) ? `I'll charge ${money2(byHour(j) ? jobRate(j) : dayRateOf(j))} per ${byHour(j) ? "hour" : "day"} plus materials ${markupOf(j) ? `at cost plus ${markupOf(j)}%` : "at cost"}, and invoice you at the end for the ${byHour(j) ? "hours" : "days"} worked and the materials bought.${rateEstimate(j) ? ` As a rough guide it should come to about ${money2(rateEstimate(j).total)}.` : ""}` : `The total comes to ${money2(q.total)}${q.tbc ? " plus a few items marked TBC that I'll price once confirmed" : ""}.`} No GST applies as I'm not registered for GST. The quote is valid for ${j.validDays ?? s.validDays} days.\n\nHappy to answer any questions. Just reply here or give me a call on ${s.phone}.\n\nCheers,\n${s.name.split(" ")[0]}\n${s.trading}`); },
+  quotemsg: d => { const j = getDoc(d.id), c = clientOf(j), q = quoteCalc(j), s = S(); copyText(`Hi ${(c.name || "there").split(" ")[0]},\n\nThanks for having me out to look at the job. Please find attached my quote ${j.quoteNo || ""} for ${j.title || "the work"}${j.site ? " at " + j.site : ""}.\n\n${isRate(j) ? `I'll charge ${money2(byHour(j) ? jobRate(j) : dayRateOf(j))} per ${byHour(j) ? "hour" : "day"} plus materials ${markupOf(j) ? `at cost plus ${markupOf(j)}%` : "at cost"}, and invoice you at the end for the ${byHour(j) ? "hours" : "days"} worked and the materials bought.${rateEstimate(j) ? ` As a rough guide it should come to about ${money2(rateEstimate(j).total)}.` : ""}` : `The total comes to ${money2(q.total)}${q.tbc ? " plus a few items marked TBC that I'll price once confirmed" : ""}.`} No GST applies as I'm not registered for GST. The quote is valid for ${j.validDays ?? s.validDays} days.\n\nHappy to answer any questions. Just reply here${s.phone ? " or give me a call on " + s.phone : ""}.\n\n${signOff("Cheers", s.trading)}`); },
   invpdf: async d => { const i = getDoc(d.id); await savePdf(invPaper(i), `Invoice ${i.number} ${getDoc(i.clientId)?.name || ""}.pdf`); if (i.status === "draft" || !i.status) { i.status = "sent"; put(i); render(); } },
-  invmsg: d => { const i = getDoc(d.id), c = getDoc(i.clientId) || {}, s = S(); copyText(`Hi ${(c.name || "there").split(" ")[0]},\n\nPlease find attached invoice ${i.number} for ${money2(invTotal(i))}${i.due ? ", due " + dAU(i.due) : ""}.\n\nBank: ${s.bankName || s.name}\nBSB: ${s.bsb || "____"}\nAccount: ${s.acct || "____"}\nReference: ${i.number}\n\nThanks,\n${s.name.split(" ")[0]}`); },
+  invmsg: d => { const i = getDoc(d.id), c = getDoc(i.clientId) || {}, s = S(); copyText(`Hi ${(c.name || "there").split(" ")[0]},\n\nPlease find attached invoice ${i.number} for ${money2(invTotal(i))}${i.due ? ", due " + dAU(i.due) : ""}.\n\nBank: ${s.bankName || s.name}\nBSB: ${s.bsb || "____"}\nAccount: ${s.acct || "____"}\nReference: ${i.number}\n\n${signOff("Thanks")}`); },
   async newinv(d){
     const clients = all("client").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     const j = d.job ? getDoc(d.job) : null;
@@ -2771,9 +2789,7 @@ Just checking in on the quote I sent through on ${dAU(j.quoteDate)} for ${j.titl
 
 If you'd like to go ahead, let me know and I'll pencil in a start date.
 
-Cheers,
-${s.name.split(" ")[0]}
-${s.phone}`); },
+${signOff("Cheers", s.phone)}`); },
   invremind: d => { const i = getDoc(d.id), c = getDoc(i.clientId) || {}, s = S(); copyText(`Hi ${(c.name || "there").split(" ")[0]},
 
 Just a friendly reminder that invoice ${i.number} for ${money2(invTotal(i))}${i.due ? " was due on " + dAU(i.due) : " is still outstanding"}. If you've already paid, thanks and please ignore this.
@@ -2783,9 +2799,7 @@ BSB: ${s.bsb || "____"}
 Account: ${s.acct || "____"}
 Reference: ${i.number}
 
-Thanks,
-${s.name.split(" ")[0]}
-${s.phone}`); },
+${signOff("Thanks", s.phone)}`); },
   shoplist: d => { const j = getDoc(d.id); const lines = (j.sections || []).filter(sec => (sec.mats || []).some(m => m.text)).map(sec => (sec.name || "Section") + "\n" + sec.mats.filter(m => m.text).map(m => "- " + (num(m.qty) > 1 ? num(m.qty) + " × " : "") + m.text).join("\n")); if (!lines.length) { toast("No materials listed on this job yet."); return; } copyText("Materials for " + j.title + (j.site ? " (" + j.site + ")" : "") + "\n\n" + lines.join("\n\n")); },
   async addlogphoto(d){ const data = await pickImage(); if (!data) return; const id = await imgPut(data); const l = getDoc(d.id); (l.photos = l.photos || []).push({id, jobId:(l.entries || [])[0]?.jobId || "", cap:""}); put(l); render(); },
   async rmlogphoto(d){ if (!await confirmBox("Remove this photo?", "", "Remove", true)) return; const l = getDoc(d.id); const [ph] = l.photos.splice(+d.i, 1); put(l); imgDel(ph.id); render(); },
@@ -2800,8 +2814,10 @@ ${s.phone}`); },
   backup: async () => { toast("Gathering photos…"); const imgs = {}; for (const id of allImgIds()) { const d = await imgGet(id); if (d) imgs[id] = d; } const data = JSON.stringify({app:"bc-carpentry-jobs", v:2, saved:new Date().toISOString(), docs:Store.docs, imgs}); await saveFile(`BC Carpentry backup ${today()}.json`, data); },
   restore: () => { const fp = $("#jsonpick"); fp.value = ""; fp.onchange = async () => { const f = fp.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (!o.docs) throw 0; const n = Object.keys(o.docs).length; if (await confirmBox("Restore backup?", `This adds or replaces ${n} records from ${f.name}. Records not in the file are kept.`, "Restore")) { Object.values(o.docs).forEach(doc => put(doc)); for (const [id, d] of Object.entries(o.imgs || {})) await imgPut(d, id); const moved = fixNosAfterRestore(Object.values(o.docs)); render(); toast("Backup restored"); if (moved.length) await openModal(`<h2>Some job numbers changed</h2><p class="muted" style="margin:0">These job numbers were already used by other jobs on here, so the restored jobs got new ones: ${esc(moved.join(", "))}.</p><div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="modal-yes">OK</button></div>`); } } catch(e){ toast("That file isn't a backup from this app."); } }; fp.click(); },
 };
+/* the end of a message to a client: "Cheers," then your first name and an extra line (business name or phone), skipping blanks */
+const signOff = (word, extra) => [word + ",", (S().name || "").trim().split(" ")[0], (extra || "").trim()].filter(Boolean).join("\n");
 function addLogLines(inv, d1, d2, jobId){
-  const jobs = all("job").filter(j => jobId ? j.id === jobId : j.clientId === inv.clientId).map(j => j.id);
+  const jobs = all("job").filter(j => jobId ? j.id === jobId : inv.clientId && j.clientId === inv.clientId).map(j => j.id);
   let n = 0;
   all("log").filter(l => l.date >= d1 && l.date <= d2).sort((a, b) => a.date.localeCompare(b.date)).forEach(l => { let ch = false;
     (l.entries || []).forEach(e => { if (!jobs.includes(e.jobId) || e.invId) return; const j = getDoc(e.jobId), day = isRate(j) && !byHour(j), h = entryHours(e);
@@ -3214,7 +3230,7 @@ const toCsv = rows => rows.map(r => r.map(csvq).join(",")).join("\r\n");
 const receiptName = e => cleanName(`${e.date} ${(e.supplier || e.category || "receipt").trim()} ${num(e.amount).toFixed(2)} ${String(e.id || "").slice(-4)}`).replace(/ /g, "_") + ".jpg";
 function csvRows(what, F){
   if (what === "income") return [["Date paid","Invoice","Client","Job","Amount"], ...F.paidInv.sort((a, b) => (a.paidDate || "").localeCompare(b.paidDate || "")).map(i => [i.paidDate, i.number, getDoc(i.clientId)?.name || "", jobLabel(getDoc(i.jobId)), num(i.paidAmount ?? invTotal(i)).toFixed(2)]), ...F.other.map(x => [x.date, "", "Other income", x.desc, num(x.amount).toFixed(2)])];
-  if (what === "expenses") { const V = F.V; return [["Date","Supplier","Description","Category","Job","Amount","Claimed","Receipt photo","Receipt details"], ...F.exps.sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(e => [e.date, (e.supplier || "").trim(), e.desc, e.category, jobLabel(getDoc(e.jobId)), num(e.amount).toFixed(2), VEH_CATS.includes(e.category) ? (V.heavy ? "Business share in vehicle line" : "No, covered by cents per km") : "Yes", e.receipt ? "Receipts/" + receiptName(e) : "", e.items || ""]), ...(F.kmDed ? [["", "", V.heavy ? `Vehicle running costs ${money2(V.vehExp)} x ${pctTxt(V.pct)} business use (${Math.round(V.bizKm)} business km${V.total ? " of " + Math.round(V.total) + " km driven" : ""})` : `Car: ${Math.round(V.km)} km at $${S().kmRate}/km (cents per km method)`, "Vehicle", "", F.kmDed.toFixed(2), "Yes", "", ""]] : [])]; }
+  if (what === "expenses") { const V = F.V; return [["Date","Supplier","Description","Category","Job","Amount","Claimed","Receipt photo","Receipt details"], ...F.exps.sort((a, b) => (a.date || "").localeCompare(b.date || "")).map(e => [e.date, (e.supplier || "").trim(), e.desc, e.category, jobLabel(getDoc(e.jobId)), num(e.amount).toFixed(2), VEH_CATS.includes(e.category) ? (V.heavy ? "Business share in vehicle line" : "No, covered by cents per km") : "Yes", e.receipt ? "Receipts/" + receiptName(e) : "", e.items || ""]), ...(F.kmDed ? [["", "", V.heavy ? `Vehicle running costs ${money2(V.vehExp)} x ${pctTxt(V.pct)} business use (${Math.round(V.bizKm)} business km${V.total ? " of " + Math.round(V.total) + " km driven" : ""})` : `Car: ${Math.round(V.km)} km at $${V.rate}/km (cents per km method)`, "Vehicle", "", F.kmDed.toFixed(2), "Yes", "", ""]] : [])]; }
   if (what === "hours") return [["Date","Day","Job","Client","Site","Start","Finish","Breaks (min)","Hours","What was done"], ...logEntries().filter(e => inFY(e.date, F.fy)).sort((a, b) => a.date.localeCompare(b.date)).map(e => { const j = getDoc(e.jobId); return [e.date, DOW[parseD(e.date).getDay()], jobLabel(j), j ? clientOf(j).name : "", e.site, e.start, e.finish, e.breakMin, entryHours(e), e.did]; })];
   if (what === "km") return [["Date","From","To","Reason","Job","Km one way","Return trip","Km"], ...all("log").filter(l => inFY(l.date, F.fy) && dayKm(l)).sort((a, b) => a.date.localeCompare(b.date)).flatMap(l => (l.trips || []).length
     ? l.trips.filter(t => num(t.km)).map(t => [l.date, t.from, t.to, t.why, jobLabel(getDoc(t.jobId)) || "General business", num(t.km), t.back ? "Yes" : "No", round2(num(t.km) * (t.back ? 2 : 1))])
